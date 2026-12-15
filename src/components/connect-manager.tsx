@@ -14,6 +14,8 @@ interface ConnectKeyRow {
 interface ConnectManagerProps {
   authMode?: string;
   canManageKeys: boolean;
+  /** False when CURATA_DISABLE_API_KEYS is on: the API key option is hidden. */
+  apiKeysEnabled?: boolean;
 }
 
 function maskedPrefix(prefix: string): string {
@@ -44,7 +46,7 @@ function buildConfig(mcpUrl: string, headerValue: string | null): string {
  * page cannot show a real one for an existing key. It links to the key
  * management UI instead of rebuilding key creation here.
  */
-export function ConnectManager({ authMode, canManageKeys }: ConnectManagerProps) {
+export function ConnectManager({ authMode, canManageKeys, apiKeysEnabled = true }: ConnectManagerProps) {
   const [keys, setKeys] = useState<ConnectKeyRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedKeyId, setSelectedKeyId] = useState("");
@@ -55,6 +57,10 @@ export function ConnectManager({ authMode, canManageKeys }: ConnectManagerProps)
   const noAuth = authMode === "none";
 
   const load = useCallback(async () => {
+    if (!apiKeysEnabled) {
+      setLoading(false);
+      return;
+    }
     const res = await fetch(`${basePath}/api/keys`);
     if (res.ok) {
       const data = (await res.json()) as ConnectKeyRow[];
@@ -62,7 +68,7 @@ export function ConnectManager({ authMode, canManageKeys }: ConnectManagerProps)
       setSelectedKeyId((prev) => prev || (data[0]?.id ?? ""));
     }
     setLoading(false);
-  }, []);
+  }, [apiKeysEnabled]);
 
   useEffect(() => {
     void (async () => {
@@ -111,7 +117,7 @@ export function ConnectManager({ authMode, canManageKeys }: ConnectManagerProps)
         >
           {null}
         </SettingsSection>
-      ) : (
+      ) : !apiKeysEnabled ? null : (
         <SettingsSection
           title="API key (headless clients)"
           description="For clients without OAuth support: CI, cron jobs, server-side agents."

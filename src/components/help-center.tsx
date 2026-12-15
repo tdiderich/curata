@@ -127,7 +127,7 @@ export function WelcomeAutoOpen() {
   return null;
 }
 
-export function HelpCenter({ authMode }: { authMode?: string }) {
+export function HelpCenter({ authMode, apiKeysEnabled = true }: { authMode?: string; apiKeysEnabled?: boolean }) {
   const pathname = usePathname() ?? "/";
   const [manifest, setManifest] = useState<HelpManifest | null>(null);
   const [video, setVideo] = useState<HelpVideo | null>(null);
@@ -347,7 +347,7 @@ export function HelpCenter({ authMode }: { authMode?: string }) {
         </div>
       )}
       {connectOpen && (
-        <AgentConnectModal slug={connectSlug} onClose={() => setConnectOpen(false)} authMode={authMode} />
+        <AgentConnectModal slug={connectSlug} onClose={() => setConnectOpen(false)} authMode={authMode} apiKeysEnabled={apiKeysEnabled} />
       )}
     </>
   );

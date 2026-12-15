@@ -4,6 +4,14 @@ import { hashApiKey } from "./api-key";
 import { isPersonalEmailDomain } from "./personal-domains";
 import { getEntitlements } from "./entitlements";
 import type { Role } from "./permissions";
+import {
+  SERVICE_USER_PREFIX,
+  apiKeysDisabled,
+  resolveTrustedIdentity,
+  serviceRole,
+  trustedHeaderMode,
+  type TrustedIdentity,
+} from "./trusted-header";
 
 export interface OrgContext {
   orgId: string;
@@ -63,7 +71,7 @@ export class MemberLimitError extends Error {
 
 /**
  * The member-add choke point: every auto-join-on-login path (Clerk org
- * membership sync, Clerk OAuth token sync, Tailscale auto-join) routes
+ * membership sync, Clerk OAuth token sync, trusted-header auto-join) routes
  * through here rather than creating OrgMember rows directly. Existing
  * members are never re-checked against entitlements — only the create
  * branch is gated, and removal isn't handled by this function at all.
@@ -129,38 +137,53 @@ async function resolveOrgOAuth(): Promise<OrgContext | null> {
   };
 }
 
-export async function getTailscaleIdentity(): Promise<{ login: string; name: string; profilePic: string } | null> {
-  const h = await headers();
-  const login = h.get("tailscale-user-login");
-  if (login) {
-    return {
-      login,
-      name: h.get("tailscale-user-name") ?? login,
-      profilePic: h.get("tailscale-user-profile-pic") ?? "",
-    };
-  }
-  if (process.env.NODE_ENV === "development" && process.env.TAILSCALE_DEV_USER) {
-    const devUser = process.env.TAILSCALE_DEV_USER;
-    return {
-      login: devUser,
-      name: process.env.TAILSCALE_DEV_NAME ?? devUser.split("@")[0] ?? devUser,
-      profilePic: "",
-    };
-  }
-  return null;
+/** The trusted-header mode in force ("tailscale" or "header"), or null. */
+export const TRUSTED_HEADER_MODE = trustedHeaderMode(AUTH_MODE);
+
+/**
+ * The identity a trusted proxy put on this request, in the `tailscale` and
+ * `header` AUTH_MODEs (see src/lib/trusted-header.ts). Null in other modes.
+ */
+export async function getTrustedIdentity(): Promise<TrustedIdentity | null> {
+  if (!TRUSTED_HEADER_MODE) return null;
+  return await resolveTrustedIdentity(await headers(), TRUSTED_HEADER_MODE);
 }
 
-async function resolveOrgTailscale(): Promise<OrgContext | null> {
-  const identity = await getTailscaleIdentity();
+/** @deprecated Use getTrustedIdentity(). Kept for forks that import it. */
+export async function getTailscaleIdentity(): Promise<{ login: string; name: string; profilePic: string } | null> {
+  const identity = await getTrustedIdentity();
   if (!identity) return null;
+  const h = await headers();
+  return {
+    login: identity.kind === "person" ? identity.email : identity.serviceId,
+    name: identity.name,
+    profilePic: TRUSTED_HEADER_MODE === "tailscale" ? (h.get("tailscale-user-profile-pic") ?? "") : "",
+  };
+}
 
-  const email = identity.login;
+async function resolveOrgTrustedHeader(): Promise<OrgContext | null> {
+  const identity = await getTrustedIdentity();
+  if (!identity) return null;
 
   const org = await db.organization.findFirst({ orderBy: { createdAt: "asc" } });
   if (!org) return null;
 
+  // A service acts as itself, under its own `service:` id, with the role
+  // CURATA_SERVICE_ROLE gives it on first sight (never owner). It never takes
+  // part in the first-owner bootstrap below.
+  if (identity.kind === "service") {
+    const member = await findOrCreateMember(org.id, identity.userId, serviceRole());
+    return { orgId: org.id, orgSlug: org.slug, userId: identity.userId, role: member.role as Role };
+  }
+
+  const email = identity.userId;
   const hasRealOwner = await db.orgMember.findFirst({
-    where: { orgId: org.id, role: { in: ["owner", "admin"] }, userId: { not: "default" } },
+    where: {
+      orgId: org.id,
+      role: { in: ["owner", "admin"] },
+      userId: { not: "default" },
+      NOT: { userId: { startsWith: SERVICE_USER_PREFIX } },
+    },
   });
 
   let member;
@@ -237,7 +260,7 @@ export async function resolveOrg(): Promise<OrgContext | null> {
   try {
     if (AUTH_MODE === "clerk") return await resolveOrgClerk();
     if (AUTH_MODE === "oauth") return await resolveOrgOAuth();
-    if (AUTH_MODE === "tailscale") return await resolveOrgTailscale();
+    if (TRUSTED_HEADER_MODE) return await resolveOrgTrustedHeader();
     return await resolveOrgNone();
   } catch (err) {
     // A blocked new-member add reads the same as "no context" to every
@@ -274,12 +297,12 @@ export async function resolveCurrentUser(): Promise<CurrentUser | null> {
       name: session.user.name ?? session.user.email ?? "Unknown",
     };
   }
-  if (AUTH_MODE === "tailscale") {
-    const identity = await getTailscaleIdentity();
+  if (TRUSTED_HEADER_MODE) {
+    const identity = await getTrustedIdentity();
     if (!identity) return null;
     return {
-      id: identity.login,
-      email: identity.login,
+      id: identity.userId,
+      email: identity.kind === "person" ? identity.email : identity.serviceId,
       name: identity.name,
     };
   }
@@ -377,6 +400,9 @@ export async function resolveOrgFromClerkOAuth(
 export async function resolveOrgFromApiKey(
   bearerToken: string
 ): Promise<ApiKeyContext | null> {
+  // CURATA_DISABLE_API_KEYS retires curata's own keys: existing ones stop
+  // working too, not just the creation of new ones.
+  if (apiKeysDisabled()) return null;
   const keyHash = hashApiKey(bearerToken);
 
   const apiKey = await db.apiKey.findUnique({

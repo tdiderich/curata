@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PUBLIC_PAGE_PATH, negotiateTarget } from "@/lib/content-negotiation";
 import { verifyExportNonceSignature } from "@/lib/export-nonce";
+import {
+  apiKeysDisabled,
+  mcpUnauthorizedHint,
+  protectPublicPages,
+  resolveTrustedIdentity,
+} from "@/lib/trusted-header";
 
 const AUTH_MODE = process.env.AUTH_MODE ?? "none";
 
@@ -68,6 +74,70 @@ export async function isPublic(pathname: string, searchParams?: URLSearchParams)
   }
   const prefixes = AUTH_MODE === "clerk" ? PUBLIC_PREFIXES_CLERK : PUBLIC_PREFIXES_BASE;
   return prefixes.some((p) => pathname.startsWith(p));
+}
+
+// AUTH_MODE=header protects every route by default: a request needs the
+// identity a trusted proxy set (src/lib/trusted-header.ts) unless it is one
+// of these few exemptions. This is deliberately not a list of protected
+// paths, so a new route is covered the day it ships.
+//
+// Public pages and the surfaces that only describe them stay reachable
+// unless CURATA_PROTECT_PUBLIC_PAGES is on.
+const HEADER_MODE_PUBLIC_SURFACES = [
+  "/p/",
+  "/api/og/",
+  "/api/public-annotations/",
+  "/ingest/",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/llms.txt",
+  "/llms-full.txt",
+  "/.well-known/",
+  "/api/well-known/",
+  "/api/docs/",
+];
+
+/**
+ * Whether AUTH_MODE=header lets this request through to the app. Exported
+ * for tests; `env` defaults to process.env.
+ */
+export async function headerModeAllows(
+  pathname: string,
+  headers: Headers,
+  searchParams?: URLSearchParams,
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
+  if (pathname === "/api/health") return true;
+  // The PDF exporter renders this route from inside the deployment, not
+  // through the proxy; its single-use signed nonce is the credential.
+  if (pathname.startsWith("/export-preview/")) {
+    const nonce = searchParams?.get("nonce");
+    if (nonce && (await verifyExportNonceSignature(nonce))) return true;
+  }
+  if (!protectPublicPages(env) && HEADER_MODE_PUBLIC_SURFACES.some((p) => pathname.startsWith(p))) {
+    return true;
+  }
+  if (await resolveTrustedIdentity(headers, "header", env)) return true;
+  // With curata's own API keys still on, an MCP call may carry one instead
+  // of proxy identity. The route checks the key itself and 401s a bad one.
+  if (!apiKeysDisabled(env) && isAgentApi(pathname) && /^Bearer\s+\S/.test(headers.get("authorization") ?? "")) {
+    return true;
+  }
+  return false;
+}
+
+function headerModeDenied(request: NextRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/api/") || isAgentApi(pathname)) {
+    return NextResponse.json(
+      { error: "unauthorized", hint: mcpUnauthorizedHint("header") },
+      { status: 401 },
+    );
+  }
+  return new NextResponse("Not signed in. Reach this app through your organization's sign-in.", {
+    status: 401,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 function isAgentApi(pathname: string): boolean {
@@ -276,6 +346,11 @@ async function middlewareDefault(request: NextRequest) {
 }
 
 export default async function middleware(request: NextRequest) {
+  // Runs first so nothing below (redirects, content negotiation) answers a
+  // request header mode would refuse.
+  if (AUTH_MODE === "header" && !(await headerModeAllows(request.nextUrl.pathname, request.headers, request.nextUrl.searchParams))) {
+    return headerModeDenied(request);
+  }
   // Clerk mode handles "/" inside middlewareClerk so signed-out visitors can
   // see the marketing landing instead of bouncing through /dashboard → sign-in.
   if (request.nextUrl.pathname === "/" && AUTH_MODE !== "clerk") {

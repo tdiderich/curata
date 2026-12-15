@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveOrgFromApiKey } from "@/lib/auth";
+import { mcpUnauthorizedHint, resolveTrustedIdentity, trustedActorId, trustedHeaderMode } from "@/lib/trusted-header";
 import { requestOrigin } from "@/lib/request-origin";
 import { db } from "@/lib/db";
 import { mcpPageDenial } from "@/lib/mcp-page-access";
@@ -16,14 +17,16 @@ async function resolveAuth(request: NextRequest) {
     return { orgId: org.id, orgSlug: org.slug, scopes: ["read", "write"], keyPrefix: "noauth", userId: "default" };
   }
 
-  if (process.env.AUTH_MODE === "tailscale") {
-    const tsLogin = request.headers.get("tailscale-user-login");
-    const devUser = process.env.NODE_ENV === "development" ? process.env.TAILSCALE_DEV_USER : null;
-    if (tsLogin || devUser) {
+  // tailscale and header modes: identity comes from headers a trusted proxy
+  // set (src/lib/trusted-header.ts). resolveOrg() reads the same headers.
+  const thMode = trustedHeaderMode(process.env.AUTH_MODE);
+  if (thMode) {
+    const identity = await resolveTrustedIdentity(request.headers, thMode);
+    if (identity) {
       const { resolveOrg } = await import("@/lib/auth");
       const orgCtx = await resolveOrg();
       if (orgCtx) {
-        return { orgId: orgCtx.orgId, orgSlug: orgCtx.orgSlug, scopes: ["read", "write"], keyPrefix: `ts:${tsLogin || devUser}`, userId: orgCtx.userId };
+        return { orgId: orgCtx.orgId, orgSlug: orgCtx.orgSlug, scopes: thMode === "header" && orgCtx.role === "viewer" ? ["read"] : ["read", "write"], keyPrefix: trustedActorId(thMode, identity), userId: orgCtx.userId };
       }
     }
   }
@@ -56,7 +59,7 @@ export async function POST(request: NextRequest) {
   if (!ctx) {
     return NextResponse.json({
       error: "unauthorized",
-      hint: "In tailscale auth mode, identity headers only exist on the https:// Tailscale-served URL — plain http:// will always 401. Otherwise pass Authorization: Bearer <api key>.",
+      hint: mcpUnauthorizedHint(process.env.AUTH_MODE),
     }, { status: 401, headers: unauthorizedHeaders(request) });
   }
 
@@ -116,7 +119,7 @@ export async function GET(request: NextRequest) {
   if (!ctx) {
     return NextResponse.json({
       error: "unauthorized",
-      hint: "In tailscale auth mode, identity headers only exist on the https:// Tailscale-served URL — plain http:// will always 401. Otherwise pass Authorization: Bearer <api key>.",
+      hint: mcpUnauthorizedHint(process.env.AUTH_MODE),
     }, { status: 401, headers: unauthorizedHeaders(request) });
   }
 

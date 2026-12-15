@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { AUTH_MODE } from "./auth";
+import { trustedHeaderMode } from "./trusted-header";
 
 export type PageRole = "owner" | "editor" | "viewer";
 
@@ -291,5 +292,7 @@ export function checkFolderBoundary(pageVis: string, folderVis: string | null | 
 }
 
 export function isShareFeatureEnabled(): boolean {
-  return AUTH_MODE !== "none" && AUTH_MODE !== "tailscale";
+  // Off in the trusted-header modes (tailscale, header), as it always was
+  // for tailscale: identity there comes from a proxy, not a member directory.
+  return AUTH_MODE !== "none" && !trustedHeaderMode(AUTH_MODE);
 }

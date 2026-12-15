@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { resolveOrgFromApiKey } from "@/lib/auth";
+import { mcpUnauthorizedHint, resolveTrustedIdentity, trustedActorId, trustedHeaderMode } from "@/lib/trusted-header";
 import { requestOrigin } from "@/lib/request-origin";
 import { db } from "@/lib/db";
 import { folderUpdateDenial } from "@/lib/folder-access";
@@ -54,7 +55,8 @@ function validateSlug(slug: string | undefined): string {
 
 // Scopes travel with the identity so POST can enforce them before the MCP
 // server runs a tool, matching the plain /api/mcp route. Modes with no
-// per-credential scopes (none, tailscale) get full access, as they do there.
+// per-credential scopes (none, tailscale) get full access, as they do there;
+// header mode clamps a viewer to read, as API keys and Clerk OAuth do.
 const FULL_SCOPES: string[] = ["read", "write"];
 
 async function resolveAuth(request: Request): Promise<{ orgId: string; orgSlug: string; actorId: string; userId?: string; scopes: string[] } | null> {
@@ -64,14 +66,16 @@ async function resolveAuth(request: Request): Promise<{ orgId: string; orgSlug: 
     return { orgId: org.id, orgSlug: org.slug, actorId: "noauth", userId: "default", scopes: FULL_SCOPES };
   }
 
-  if (process.env.AUTH_MODE === "tailscale") {
-    const tsLogin = request.headers.get("tailscale-user-login");
-    const devUser = process.env.NODE_ENV === "development" ? process.env.TAILSCALE_DEV_USER : null;
-    if (tsLogin || devUser) {
+  // tailscale and header modes: identity comes from headers a trusted proxy
+  // set (src/lib/trusted-header.ts). resolveOrg() reads the same headers.
+  const thMode = trustedHeaderMode(process.env.AUTH_MODE);
+  if (thMode) {
+    const identity = await resolveTrustedIdentity(request.headers, thMode);
+    if (identity) {
       const { resolveOrg } = await import("@/lib/auth");
       const orgCtx = await resolveOrg();
       if (orgCtx) {
-        return { orgId: orgCtx.orgId, orgSlug: orgCtx.orgSlug, actorId: `ts:${tsLogin || devUser}`, userId: orgCtx.userId, scopes: FULL_SCOPES };
+        return { orgId: orgCtx.orgId, orgSlug: orgCtx.orgSlug, actorId: trustedActorId(thMode, identity), userId: orgCtx.userId, scopes: thMode === "header" && orgCtx.role === "viewer" ? ["read"] : FULL_SCOPES };
       }
     }
   }
@@ -738,7 +742,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const ctx = await resolveAuth(request);
   if (!ctx) {
-    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "unauthorized — in tailscale auth mode, identity headers only exist on the https:// Tailscale-served URL (plain http:// always 401s); otherwise pass Authorization: Bearer <api key>" }, id: null }), {
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: `unauthorized — ${mcpUnauthorizedHint(process.env.AUTH_MODE)}` }, id: null }), {
       status: 401, headers: unauthorizedHeaders(request),
     });
   }
@@ -778,7 +782,7 @@ async function deniedCall(request: Request, scopes: string[]): Promise<Response 
 export async function GET(request: Request) {
   const ctx = await resolveAuth(request);
   if (!ctx) {
-    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "unauthorized — in tailscale auth mode, identity headers only exist on the https:// Tailscale-served URL (plain http:// always 401s); otherwise pass Authorization: Bearer <api key>" }, id: null }), {
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: `unauthorized — ${mcpUnauthorizedHint(process.env.AUTH_MODE)}` }, id: null }), {
       status: 401, headers: unauthorizedHeaders(request),
     });
   }

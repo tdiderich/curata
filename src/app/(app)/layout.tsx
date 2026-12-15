@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { AUTH_MODE, resolveOrg, resolveCurrentUser } from "@/lib/auth";
+import { AUTH_MODE, TRUSTED_HEADER_MODE, resolveOrg, resolveCurrentUser } from "@/lib/auth";
+import { apiKeysDisabled, signOutUrl } from "@/lib/trusted-header";
 import { db } from "@/lib/db";
 import { basePath } from "@/lib/api-fetch";
 import { ActionBar } from "@/components/action-bar";
@@ -37,9 +38,23 @@ async function AuthControls() {
       </div>
     );
   }
-  if (AUTH_MODE === "tailscale") {
+  if (TRUSTED_HEADER_MODE) {
     const user = await resolveCurrentUser();
-    if (user) return <UserAvatar name={user.name} email={user.email} />;
+    // The proxy in front owns the session, so signing out means sending the
+    // browser to its sign-out URL (CURATA_SIGN_OUT_URL). A plain <a>, not
+    // next/link: the URL belongs to the proxy, outside curata's basePath.
+    const signOut = signOutUrl();
+    if (!signOut) return user ? <UserAvatar name={user.name} email={user.email} /> : null;
+    return (
+      <div className="user-avatar-group">
+        {user && <UserAvatar name={user.name} email={user.email} />}
+        {signOut && (
+          <a href={signOut} className="nav-link">
+            Sign out
+          </a>
+        )}
+      </div>
+    );
   }
   return null;
 }
@@ -105,7 +120,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         authControls={<AuthControls />}
       />
       <main className="app-main">{children}</main>
-      <HelpCenter authMode={AUTH_MODE} />
+      <HelpCenter authMode={AUTH_MODE} apiKeysEnabled={!apiKeysDisabled()} />
       {identity && <AnalyticsIdentify {...identity} orgName={orgName} />}
     </div>
   );

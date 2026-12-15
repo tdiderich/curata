@@ -5,8 +5,14 @@ import { generateApiKey, hashApiKey } from "@/lib/api-key";
 import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { apiKeysDisabled } from "@/lib/trusted-header";
 
 export async function POST(request: NextRequest) {
+  // CURATA_DISABLE_API_KEYS: no new keys. Listing and revoking leftovers
+  // (GET, DELETE) still work; resolveOrgFromApiKey already refuses them all.
+  if (apiKeysDisabled()) {
+    return NextResponse.json({ error: "API keys are disabled on this instance" }, { status: 403 });
+  }
   const ctx = await resolveOrg();
   if (!ctx) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

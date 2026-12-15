@@ -32,7 +32,7 @@ When describing curata in commits, docs, or to a user, use this framing rather t
 
 ## Conventions verified from the code
 
-- `AUTH_MODE` branches all auth behavior between `none`, `tailscale`, `oauth`, and `clerk` (see `.env.example` and `src/middleware.ts`)
+- `AUTH_MODE` branches all auth behavior between `none`, `tailscale`, `header`, `oauth`, and `clerk` (see `.env.example` and `src/middleware.ts`). `tailscale` and `header` share the trusted-header code in `src/lib/trusted-header.ts`
 - `src/generated/**` and `demos/**` are excluded from lint (`eslint.config.mjs`) and are build output / example content, not app code to edit by hand
 - `vitest.config.ts` sets `fileParallelism: false`, keep new tests safe to run sequentially
 - Skills under `skills/` are thin pointers: the actual workflow content lives as curata pages, seeded on first run

@@ -10,6 +10,8 @@
 // resourceId, so metadata.slug is checked first and resourceId is only a
 // fallback for the actions that never had a metadata.slug to begin with.
 
+import { actorDisplayName } from "./trusted-header";
+
 export interface ActivityRow {
   id: string;
   action: string;
@@ -77,8 +79,8 @@ function relTime(d: Date): string {
 // "noauth", "dev") that never match a real key, so the map lookup harmlessly
 // falls through to the raw id for those too.
 function actorLabel(row: ActivityRow, apiKeyNamesByPrefix?: Map<string, string>): string {
-  if (row.actorType === "apikey") return apiKeyNamesByPrefix?.get(row.actorId) ?? row.actorId;
-  return row.actorId.replace(/^ts:/, "");
+  if (row.actorType === "apikey") return apiKeyNamesByPrefix?.get(row.actorId) ?? actorDisplayName(row.actorId);
+  return actorDisplayName(row.actorId);
 }
 
 interface Target {
