@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { resolveOrg, AUTH_MODE } from "@/lib/auth";
+import { apiKeysDisabled } from "@/lib/trusted-header";
 import { getAnnotations, getPageSections, readPage, bumpViewCount, shouldShowTrustBanner, getTrustStamp } from "@/lib/pages";
 import type { Channel } from "@/lib/pages";
 import { db } from "@/lib/db";
@@ -250,6 +251,7 @@ export default async function PageDetailView({
         visibility={pageData.visibility}
         autoConnect={slug === "getting-started"}
         authMode={AUTH_MODE}
+        apiKeysEnabled={!apiKeysDisabled()}
         printFlow={(pageData.json.print_flow as string) || undefined}
         shell={hubContext ? "hub" : (pageData.json.shell as string) || "standard"}
         inheritedRules={inheritedRules}

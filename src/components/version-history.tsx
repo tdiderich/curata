@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { basePath } from "@/lib/api-fetch";
+import { actorDisplayName } from "@/lib/trusted-header";
 
 interface PageVersion {
   id: string;
@@ -136,7 +137,7 @@ export function VersionHistoryPanel({
               >
                 <span className="vh-list-date">{formatDate(v.createdAt)}</span>
                 <span className="vh-list-meta">
-                  <span className="vh-list-author">{v.createdBy}</span>
+                  <span className="vh-list-author">{actorDisplayName(v.createdBy)}</span>
                   <span className="vh-list-hash">{v.contentHash.slice(0, 8)}</span>
                   {i === 0 && <span className="pill vh-list-badge">current</span>}
                   {v.id === trustedVersionId && <span className="pill vh-list-badge vh-list-badge--trusted">trusted</span>}

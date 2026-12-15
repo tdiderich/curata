@@ -9,6 +9,8 @@ interface AgentConnectModalProps {
   slug: string;
   onClose: () => void;
   authMode?: string;
+  /** False when CURATA_DISABLE_API_KEYS is on: hides the API-key path for other agents. */
+  apiKeysEnabled?: boolean;
 }
 
 function CopyRow({ step, label, value, id }: { step: number; label: string; value: string; id: string }) {
@@ -34,7 +36,10 @@ function CopyRow({ step, label, value, id }: { step: number; label: string; valu
   );
 }
 
-export default function AgentConnectModal({ slug, onClose, authMode }: AgentConnectModalProps) {
+export default function AgentConnectModal({ slug, onClose, authMode, apiKeysEnabled = true }: AgentConnectModalProps) {
+  // The "another agent" path mints a temporary API key, so it only exists
+  // while keys do. AUTH_MODE=none needs no key and keeps it.
+  const offerOther = apiKeysEnabled || authMode === "none";
   const [showOther, setShowOther] = useState(false);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   return (
@@ -49,11 +54,13 @@ export default function AgentConnectModal({ slug, onClose, authMode }: AgentConn
         <div className="quickstart">
           <CopyRow step={1} id="mcp-add" label="Add curata to Claude Code" value={mcpAddCommand(origin)} />
           <CopyRow step={2} id="starter-prompt" label="Then ask it to set up your brain" value={STARTER_PROMPT} />
-          <button type="button" className="quickstart-other" onClick={() => setShowOther((v) => !v)} aria-expanded={showOther}>
-            {showOther ? "Hide" : "Using another agent?"} {showOther ? "▴" : "▾"}
-          </button>
+          {offerOther && (
+            <button type="button" className="quickstart-other" onClick={() => setShowOther((v) => !v)} aria-expanded={showOther}>
+              {showOther ? "Hide" : "Using another agent?"} {showOther ? "▴" : "▾"}
+            </button>
+          )}
         </div>
-        {showOther && <AgentConnectFlow slug={slug} temporary authMode={authMode} />}
+        {offerOther && showOther && <AgentConnectFlow slug={slug} temporary authMode={authMode} />}
       </div>
     </div>
   );

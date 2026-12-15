@@ -68,6 +68,7 @@ export default function PageDetailClient({
   visibility,
   autoConnect,
   authMode = "none",
+  apiKeysEnabled = true,
   printFlow,
   shell,
   archived,
@@ -97,6 +98,8 @@ export default function PageDetailClient({
   visibility: string;
   autoConnect: boolean;
   authMode?: string;
+  /** False when CURATA_DISABLE_API_KEYS is on. */
+  apiKeysEnabled?: boolean;
   printFlow?: string;
   shell?: string;
   archived?: { since: string; supersededBy: string | null };
@@ -750,7 +753,7 @@ export default function PageDetailClient({
       )}
       {agentOpen &&
         createPortal(
-          <AgentConnectModal slug={slug} onClose={() => setAgentOpen(false)} authMode={authMode} />,
+          <AgentConnectModal slug={slug} onClose={() => setAgentOpen(false)} authMode={authMode} apiKeysEnabled={apiKeysEnabled} />,
           document.body,
         )}
       {versionHistoryOpen &&

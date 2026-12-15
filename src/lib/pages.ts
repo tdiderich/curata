@@ -17,6 +17,7 @@ import { makeApprovalRuleResolver, makeTrustModeResolver, resolveEffectiveTrustM
 import { verifyAllEdgesForPage } from "./concepts";
 import { syncPageScan } from "./scan";
 import type { TrustMode } from "./approval";
+import { actorDisplayName, isServiceUserId } from "./trusted-header";
 
 /// npm dist-tag style read channel: "latest" is the current behavior (newest
 /// version); "trusted" resolves to the version a human pinned via
@@ -94,6 +95,7 @@ export async function getTrustStamp(
 /// Short display name for an approver: the local part of an email, or the
 /// raw id when it isn't one (opaque provider ids are cut to stay chip-sized).
 export function trustActorLabel(identity: string): string {
+  if (isServiceUserId(identity)) return actorDisplayName(identity);
   const at = identity.indexOf("@");
   if (at > 0) return identity.slice(0, at);
   return identity.length > 24 ? `${identity.slice(0, 24)}…` : identity;

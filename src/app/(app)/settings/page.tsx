@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { AUTH_MODE, resolveOrg, resolveCurrentUser } from "@/lib/auth";
+import { apiKeysDisabled } from "@/lib/trusted-header";
 import { seedOrg, seedOrgContent } from "@/lib/seed";
 import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
@@ -36,7 +37,8 @@ export default async function SettingsPage() {
   await seedOrgContent(ctx.orgId);
 
   const canManage = can(ctx.role, "member:manage");
-  const canManageKeys = can(ctx.role, "key:manage");
+  const keysEnabled = !apiKeysDisabled();
+  const canManageKeys = keysEnabled && can(ctx.role, "key:manage");
   const canManageRules = can(ctx.role, "rules:manage");
 
   // Team chip is a pay-to-play signal only (every feature stays usable on
@@ -97,7 +99,7 @@ export default async function SettingsPage() {
     },
     {
       label: "Connect",
-      content: <ConnectManager authMode={AUTH_MODE} canManageKeys={canManageKeys} />,
+      content: <ConnectManager authMode={AUTH_MODE} canManageKeys={canManageKeys} apiKeysEnabled={keysEnabled} />,
     },
     {
       label: "Groups",
