@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { createHash } from "crypto";
 import {
   actorDisplayName,
+  digestsEqual,
+  readServiceKeyIdentity,
+  serviceKeyConfig,
   apiKeysDisabled,
   decodeHeaderName,
   devFallbackIdentity,
@@ -37,9 +41,9 @@ describe("trustedHeaderMode / trustedHeaderConfig", () => {
     for (const m of ["none", "oauth", "clerk", undefined, ""]) expect(trustedHeaderMode(m)).toBeNull();
   });
 
-  it("fails closed in header mode when no email header is configured", () => {
+  it("fails closed in header mode when no email header is configured", async () => {
     expect(trustedHeaderConfig("header", { AUTH_MODE: "header" })).toBeNull();
-    expect(resolveTrustedIdentity(hdrs({ "x-auth-email": "a@example.com" }), "header", { AUTH_MODE: "header" })).toBeNull();
+    expect(await resolveTrustedIdentity(hdrs({ "x-auth-email": "a@example.com" }), "header", { AUTH_MODE: "header" })).toBeNull();
   });
 
   it("reads header names from env, case-insensitively", () => {
@@ -148,8 +152,8 @@ describe("dev fallback", () => {
     expect(devFallbackIdentity({ NODE_ENV: "development", TAILSCALE_DEV_USER: "ts@example.com" })!.userId).toBe("ts@example.com");
   });
 
-  it("loses to a real header", () => {
-    const id = resolveTrustedIdentity(hdrs({ "x-auth-email": "real@example.com" }), "header", { ...ENV, NODE_ENV: "development", CURATA_DEV_USER: "dev@example.com" });
+  it("loses to a real header", async () => {
+    const id = await resolveTrustedIdentity(hdrs({ "x-auth-email": "real@example.com" }), "header", { ...ENV, NODE_ENV: "development", CURATA_DEV_USER: "dev@example.com" });
     expect(id!.userId).toBe("real@example.com");
   });
 });
@@ -247,5 +251,71 @@ describe("headerModeAllows: every route protected by default", () => {
     expect(await headerModeAllows("/export-preview/some-page", hdrs(), new URLSearchParams({ nonce }), ENV)).toBe(true);
     expect(await headerModeAllows("/export-preview/some-page", hdrs(), new URLSearchParams({ nonce: "forged" }), ENV)).toBe(false);
     expect(await headerModeAllows("/export-preview/some-page", hdrs(), undefined, ENV)).toBe(false);
+  });
+});
+
+describe("service identity by shared key", () => {
+  const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+  const KEY_ENV = {
+    ...ENV,
+    CURATA_SERVICE_NAME_HEADER: "X-Job-Name",
+    CURATA_SERVICE_KEY_HEADER: "X-Job-Key",
+    CURATA_SERVICE_KEYS: `sync-job=${sha("right-key")}, other-job=${sha("other-key")}`,
+  };
+
+  it("is off unless all three settings are present, and skips malformed entries", () => {
+    expect(serviceKeyConfig(ENV)).toBeNull();
+    expect(serviceKeyConfig({ ...KEY_ENV, CURATA_SERVICE_KEY_HEADER: "" })).toBeNull();
+    expect(serviceKeyConfig({ ...KEY_ENV, CURATA_SERVICE_KEYS: "sync-job=not-a-hash,=abc,junk" })).toBeNull();
+    const c = serviceKeyConfig({ ...KEY_ENV, CURATA_SERVICE_KEYS: `Sync-Job=${sha("k").toUpperCase()},bad=xyz` })!;
+    expect([...c.keys.keys()]).toEqual(["sync-job"]);
+    expect(c.nameHeader).toBe("x-job-name");
+  });
+
+  it("gives the right key its service identity", async () => {
+    const id = await resolveTrustedIdentity(hdrs({ "x-job-name": "Sync-Job", "x-job-key": "right-key" }), "header", KEY_ENV);
+    expect(id).toEqual({ kind: "service", userId: "service:sync-job", serviceId: "sync-job", name: "sync-job" });
+  });
+
+  it("fails closed on a wrong, missing or unknown key, never falling back to a person or the dev user", async () => {
+    const env = { ...KEY_ENV, NODE_ENV: "development", CURATA_DEV_USER: "dev@example.com" };
+    const person = { "x-auth-email": "a@example.com" };
+    for (const h of [
+      { ...person, "x-job-name": "sync-job", "x-job-key": "wrong-key" },
+      { ...person, "x-job-name": "sync-job", "x-job-key": "other-key" },
+      { ...person, "x-job-name": "sync-job" },
+      { ...person, "x-job-key": "right-key" },
+      { ...person, "x-job-name": "nobody", "x-job-key": "right-key" },
+    ]) {
+      expect(await resolveTrustedIdentity(hdrs(h), "header", env)).toBeNull();
+    }
+  });
+
+  it("leaves requests without either header to the proxy's person headers", async () => {
+    const id = await resolveTrustedIdentity(hdrs({ "x-auth-email": "a@example.com" }), "header", KEY_ENV);
+    expect(id!.kind).toBe("person");
+  });
+
+  it("is ignored in tailscale mode and while switched off", async () => {
+    const h = hdrs({ "x-job-name": "sync-job", "x-job-key": "right-key", "tailscale-user-login": "t@example.com" });
+    expect((await resolveTrustedIdentity(h, "tailscale", KEY_ENV))!.userId).toBe("t@example.com");
+    expect(await resolveTrustedIdentity(hdrs({ "x-job-name": "sync-job", "x-job-key": "right-key" }), "header", ENV)).toBeNull();
+  });
+
+  it("returns invalid, not null, for an attempted but bad key", async () => {
+    const c = serviceKeyConfig(KEY_ENV)!;
+    expect(await readServiceKeyIdentity(hdrs(), c)).toBeNull();
+    expect(await readServiceKeyIdentity(hdrs({ "x-job-name": "sync-job", "x-job-key": "nope" }), c)).toBe("invalid");
+  });
+
+  it("compares digests exactly", () => {
+    expect(digestsEqual(sha("a"), sha("a"))).toBe(true);
+    expect(digestsEqual(sha("a"), sha("b"))).toBe(false);
+    expect(digestsEqual("ab", "abc")).toBe(false);
+  });
+
+  it("lets a keyed job past the protect-all gate, and stops a bad key", async () => {
+    expect(await headerModeAllows("/api/pages", hdrs({ "x-job-name": "sync-job", "x-job-key": "right-key" }), undefined, KEY_ENV)).toBe(true);
+    expect(await headerModeAllows("/api/pages", hdrs({ "x-auth-email": "a@example.com", "x-job-name": "sync-job", "x-job-key": "bad" }), undefined, KEY_ENV)).toBe(false);
   });
 });

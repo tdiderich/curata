@@ -186,6 +186,9 @@ curata trusts a header your auth proxy sets as the signed-in user's email. Roles
 | `CURATA_TRUSTED_SERVICE_KIND` | no | Value of the kind header that marks a service. Default `service`. |
 | `CURATA_TRUSTED_SERVICES` | no | Comma-separated service ids (the email-header value) that may act as services. Unset = any. |
 | `CURATA_SERVICE_ROLE` | no | Role a service gets the first time it appears: `member` (default), `admin` or `viewer`. Never `owner`. |
+| `CURATA_SERVICE_NAME_HEADER` | no | Header a job puts its service name in, for jobs that call curata directly instead of through the proxy. Needs the next two as well. |
+| `CURATA_SERVICE_KEY_HEADER` | no | Header carrying that job's key. |
+| `CURATA_SERVICE_KEYS` | no | Comma-separated `name=<sha256 hex of the key>` pairs. curata stores only hashes. Generate one with `printf %s "$KEY" \| sha256sum`. |
 | `CURATA_PROTECT_PUBLIC_PAGES` | no | `true` puts `/p/` public pages, and the surfaces that describe them (`/llms.txt`, `/sitemap.xml`, `/.well-known/`, OG images), behind sign-in too. |
 | `CURATA_SIGN_OUT_URL` | no | Where the **Sign out** link sends people: your proxy's sign-out URL. A root-relative path (used as-is, outside curata's base path) or an `http(s)` URL. Also works in `tailscale` mode. |
 | `CURATA_DEV_USER` | no | Development only (`NODE_ENV=development`): stand-in email when no proxy is in front. `TAILSCALE_DEV_USER` works too. |
@@ -193,6 +196,8 @@ curata trusts a header your auth proxy sets as the signed-in user's email. Roles
 **Every route is protected.** In `header` mode a request without proxy identity gets a 401, whatever the path, so a new route is covered the day it ships. The only exemptions are `/api/health`, PDF export previews carrying their signed single-use nonce (the exporter renders them from inside the deployment), and, unless `CURATA_PROTECT_PUBLIC_PAGES` is on, `/p/` and its discovery surfaces. While API keys are on, an MCP call (`/api/mcp`, `/mcp`) may carry `Authorization: Bearer ck_...` instead of proxy identity.
 
 **Service identities.** Scheduled jobs and bots should act as themselves, not borrow a person's email. When `CURATA_TRUSTED_KIND_HEADER` is set and a request's kind equals `CURATA_TRUSTED_SERVICE_KIND`, curata treats the email-header value as a service id: the caller is `service:<id>`, a member with `CURATA_SERVICE_ROLE`, never owner, and never the same member as a person with that address. What it writes is recorded under `service:<id>` and shown as `<name> (service)`. In MCP, a viewer (person or service) is read-only.
+
+**Services by shared key.** Some jobs reach curata directly (on the same host, say), never through the proxy, so they can't carry its kind header. With `CURATA_SERVICE_NAME_HEADER`, `CURATA_SERVICE_KEY_HEADER` and `CURATA_SERVICE_KEYS` all set, a request carrying a known name and the matching key becomes that `service:<name>`, exactly like a proxy-marked service. curata hashes the presented key and compares in constant time. A request that sends either header and fails (wrong key, unknown name, one header missing) gets no identity at all: it never falls back to the proxy's person headers or the dev user. Off unless all three are set; `header` mode only.
 
 ### Retiring API keys
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 import { NextRequest } from "next/server";
+import { createHash } from "crypto";
 import { testDb } from "./setup";
 import { createTestOrg, createTestApiKey } from "./helpers";
 
@@ -157,6 +158,34 @@ describe("AUTH_MODE=header", () => {
       const page = await testDb.page.findFirst({ where: { orgId, slug: "synced-page" } });
       expect(page!.createdBy).toBe(`service:${SERVICE}`);
       expect(trustActorLabel(page!.createdBy)).toBe("sync-job (service)");
+    });
+  });
+
+  describe("services by shared key", () => {
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    beforeEach(() => {
+      vi.stubEnv("CURATA_SERVICE_NAME_HEADER", "x-job-name");
+      vi.stubEnv("CURATA_SERVICE_KEY_HEADER", "x-job-key");
+      vi.stubEnv("CURATA_SERVICE_KEYS", `keyed-job=${sha("job-secret")}`);
+    });
+
+    it("write as the service, without the proxy's headers", async () => {
+      req.headers = new Headers({ "x-job-name": "keyed-job", "x-job-key": "job-secret" });
+      expect(await resolveOrg()).toMatchObject({ userId: "service:keyed-job", role: "member" });
+      const res = await plainPOST(mcpRequest("POST", {
+        tool: "write_page",
+        args: { slug: "keyed-page", yaml: "title: Keyed\nshell: document\ncomponents: []\n" },
+      }));
+      expect(res.status).toBe(200);
+      const page = await testDb.page.findFirst({ where: { orgId, slug: "keyed-page" } });
+      expect(page!.createdBy).toBe("service:keyed-job");
+    });
+
+    it("get nothing with a bad key, even alongside a person's headers", async () => {
+      req.headers = new Headers({ "x-auth-email": PERSON_A, "x-job-name": "keyed-job", "x-job-key": "wrong" });
+      expect(await resolveOrg()).toBeNull();
+      expect((await plainGET(mcpRequest("GET"))).status).toBe(401);
+      expect(await testDb.orgMember.count({ where: { orgId } })).toBe(0);
     });
   });
 

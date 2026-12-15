@@ -146,7 +146,7 @@ export const TRUSTED_HEADER_MODE = trustedHeaderMode(AUTH_MODE);
  */
 export async function getTrustedIdentity(): Promise<TrustedIdentity | null> {
   if (!TRUSTED_HEADER_MODE) return null;
-  return resolveTrustedIdentity(await headers(), TRUSTED_HEADER_MODE);
+  return await resolveTrustedIdentity(await headers(), TRUSTED_HEADER_MODE);
 }
 
 /** @deprecated Use getTrustedIdentity(). Kept for forks that import it. */

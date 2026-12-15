@@ -117,7 +117,7 @@ export async function headerModeAllows(
   if (!protectPublicPages(env) && HEADER_MODE_PUBLIC_SURFACES.some((p) => pathname.startsWith(p))) {
     return true;
   }
-  if (resolveTrustedIdentity(headers, "header", env)) return true;
+  if (await resolveTrustedIdentity(headers, "header", env)) return true;
   // With curata's own API keys still on, an MCP call may carry one instead
   // of proxy identity. The route checks the key itself and 401s a bad one.
   if (!apiKeysDisabled(env) && isAgentApi(pathname) && /^Bearer\s+\S/.test(headers.get("authorization") ?? "")) {

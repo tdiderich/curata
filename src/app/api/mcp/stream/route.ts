@@ -70,7 +70,7 @@ async function resolveAuth(request: Request): Promise<{ orgId: string; orgSlug: 
   // set (src/lib/trusted-header.ts). resolveOrg() reads the same headers.
   const thMode = trustedHeaderMode(process.env.AUTH_MODE);
   if (thMode) {
-    const identity = resolveTrustedIdentity(request.headers, thMode);
+    const identity = await resolveTrustedIdentity(request.headers, thMode);
     if (identity) {
       const { resolveOrg } = await import("@/lib/auth");
       const orgCtx = await resolveOrg();

@@ -212,12 +212,99 @@ export function devFallbackIdentity(env: Env = process.env, lowercase = true): T
   return { kind: "person", userId: email, email, name };
 }
 
-/** Identity for this request in a trusted-header mode, dev fallback included. */
-export function resolveTrustedIdentity(
+/**
+ * Service identity by shared key, for jobs that call curata directly rather
+ * than through the proxy (so they never carry its kind header). `header` mode
+ * only, off unless all three are set:
+ *   CURATA_SERVICE_NAME_HEADER   header naming the service
+ *   CURATA_SERVICE_KEY_HEADER    header carrying its key
+ *   CURATA_SERVICE_KEYS          comma list of name=sha256hex(key)
+ * curata stores only key hashes; it hashes what a caller presents and
+ * compares in constant time.
+ */
+export interface ServiceKeyConfig {
+  nameHeader: string;
+  keyHeader: string;
+  /** service name (lowercased) -> lowercase hex SHA-256 of its key */
+  keys: Map<string, string>;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+export function serviceKeyConfig(env: Env = process.env): ServiceKeyConfig | null {
+  const nameHeader = envValue(env, "CURATA_SERVICE_NAME_HEADER");
+  const keyHeader = envValue(env, "CURATA_SERVICE_KEY_HEADER");
+  const list = envValue(env, "CURATA_SERVICE_KEYS");
+  if (!nameHeader || !keyHeader || !list) return null;
+  const keys = new Map<string, string>();
+  for (const entry of list.split(",")) {
+    const eq = entry.indexOf("=");
+    if (eq <= 0) continue;
+    const name = normalizeIdentityValue(entry.slice(0, eq));
+    const hash = entry.slice(eq + 1).trim().toLowerCase();
+    if (name && SHA256_HEX.test(hash)) keys.set(name, hash);
+  }
+  if (keys.size === 0) return null;
+  return { nameHeader: nameHeader.toLowerCase(), keyHeader: keyHeader.toLowerCase(), keys };
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Constant-time equality for two equal-length hex digests. */
+export function digestsEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+const NO_SUCH_KEY = "0".repeat(64);
+
+/**
+ * The service a shared key proves, "invalid" when the request tries the
+ * service-key path and fails (either header missing, unknown name, wrong
+ * key), or null when it doesn't try it at all.
+ */
+export async function readServiceKeyIdentity(
+  headers: HeaderSource,
+  config: ServiceKeyConfig,
+): Promise<TrustedService | "invalid" | null> {
+  const rawName = headers.get(config.nameHeader);
+  const rawKey = headers.get(config.keyHeader);
+  if (!rawName && !rawKey) return null;
+  if (!rawName || !rawKey) return "invalid";
+  const id = normalizeIdentityValue(rawName);
+  const expected = id ? config.keys.get(id) : undefined;
+  // Hash and compare even for an unknown name, so timing doesn't say which
+  // service names exist.
+  const presented = await sha256Hex(rawKey);
+  const match = digestsEqual(presented, expected ?? NO_SUCH_KEY);
+  if (!id || !expected || !match) return "invalid";
+  return { kind: "service", userId: `${SERVICE_USER_PREFIX}${id}`, serviceId: id, name: localPart(id) };
+}
+
+/**
+ * Identity for this request in a trusted-header mode, dev fallback included.
+ * In `header` mode a request that tries the service-key path gets that
+ * service or nothing: a bad key never falls back to the proxy's person
+ * headers or the dev user.
+ */
+export async function resolveTrustedIdentity(
   headers: HeaderSource,
   mode: TrustedHeaderMode,
   env: Env = process.env,
-): TrustedIdentity | null {
+): Promise<TrustedIdentity | null> {
+  if (mode === "header") {
+    const keyConfig = serviceKeyConfig(env);
+    if (keyConfig) {
+      const service = await readServiceKeyIdentity(headers, keyConfig);
+      if (service === "invalid") return null;
+      if (service) return service;
+    }
+  }
   const config = trustedHeaderConfig(mode, env);
   const fromHeaders = config ? readTrustedIdentity(headers, config) : null;
   return fromHeaders ?? devFallbackIdentity(env, mode === "header");
