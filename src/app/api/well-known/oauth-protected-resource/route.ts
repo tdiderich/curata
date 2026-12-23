@@ -18,17 +18,19 @@ const AUTH_MODE = process.env.AUTH_MODE ?? "none";
 
 export async function GET(request: Request) {
   if (AUTH_MODE !== "clerk") return new Response(null, { status: 404 });
-  const { protectedResourceHandlerClerk } = await import("@clerk/mcp-tools/next");
-  // Clerk's handler reads the resource origin off request.url, which behind
-  // the proxy is the internal bind address — rewrite it to the public origin.
-  const publicUrl = new URL(new URL(request.url).pathname, requestOrigin(request));
-  return protectedResourceHandlerClerk({
-    scopes_supported: ["email", "profile", "user:org:read"],
-  })(new Request(publicUrl, { headers: request.headers }));
+  const { protectedResourceMetadataHandler } = await import("@clerk/mcp-tools/next");
+  // Set the resource explicitly. Left out, the handler builds it from
+  // request.url, which behind the proxy is the internal bind address, and
+  // appends the path. The identifier has always been the bare public origin,
+  // for every path-suffixed variant, and connected clients hold it.
+  return protectedResourceMetadataHandler({
+    resourceUrl: requestOrigin(request),
+    properties: { scopes_supported: ["email", "profile", "user:org:read"] },
+  })(request);
 }
 
 export async function OPTIONS() {
   if (AUTH_MODE !== "clerk") return new Response(null, { status: 404 });
-  const { metadataCorsOptionsRequestHandler } = await import("@clerk/mcp-tools/next");
-  return metadataCorsOptionsRequestHandler()();
+  const { metadataCorsHandler } = await import("@clerk/mcp-tools/next");
+  return metadataCorsHandler()();
 }

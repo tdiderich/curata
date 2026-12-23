@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@clerk/mcp-tools':
-        specifier: ^0.6.0
-        version: 0.6.0(@clerk/nextjs@7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(express@5.2.1)(hono@4.12.18)(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(pg@8.20.0)(zod@3.25.76)
+        specifier: ^1.2.1
+        version: 1.2.1(@clerk/nextjs@7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))(express@5.2.1)(hono@4.12.18)(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(pg@8.20.0)
       '@clerk/nextjs':
         specifier: ^7.4.1
         version: 7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -290,30 +290,45 @@ packages:
     resolution: {integrity: sha512-3BABnKE1YZpQqJ/S8QD5FpzE7jq+mgaMrO7rLiWTI8Bfs/xk11XYSp1lMEf3BTo/rzEtaUsXaVDGvccYogKapg==}
     engines: {node: '>=20.9.0'}
 
-  '@clerk/mcp-tools@0.6.0':
-    resolution: {integrity: sha512-YXGZujj6oxD5T4XOi08UsLbPiWYD88Fe1uOwqZQekak8i2vitOgugRw7guwat3GuzQearRGdsW1P5AweQ043Sg==}
+  '@clerk/mcp-tools@1.2.1':
+    resolution: {integrity: sha512-IAqQ4G7J7FID67o1FDvRBs3OWgD52HD4dKE8DfquAHCMD/RbFcqU8IJE/jtBDkicHoNYfLocX9M7blT4idG9eQ==}
     peerDependencies:
-      '@clerk/express': ^2.1.5
-      '@clerk/hono': ^0.1.0
-      '@clerk/nextjs': ^7.2.3
+      '@clerk/backend': ^3.19.0
+      '@clerk/express': ^2.1.70
+      '@clerk/nextjs': ^7.9.5
+      '@modelcontextprotocol/node': ^2.1.2
+      '@modelcontextprotocol/sdk': ^1.32.0
+      '@modelcontextprotocol/server': ^2.3.0
+      '@opentelemetry/api': ^1.9.0
       better-sqlite3: ^8.7.0
       express: ^5.0.0
-      hono: ^4.0.0
+      hono: ^4.0.0 || ^5.0.0
+      mcp-handler: ^2.0.0
       next: ^15.2.8 || ^15.3.8 || ^15.4.10 || ^15.5.9 || ^15.6.0-0 || ^16.0.10 || ^16.1.0-0
       pg: ^8.11.0
       redis: ^4.0.0
     peerDependenciesMeta:
+      '@clerk/backend':
+        optional: true
       '@clerk/express':
         optional: true
-      '@clerk/hono':
-        optional: true
       '@clerk/nextjs':
+        optional: true
+      '@modelcontextprotocol/node':
+        optional: true
+      '@modelcontextprotocol/sdk':
+        optional: true
+      '@modelcontextprotocol/server':
+        optional: true
+      '@opentelemetry/api':
         optional: true
       better-sqlite3:
         optional: true
       express:
         optional: true
       hono:
+        optional: true
+      mcp-handler:
         optional: true
       next:
         optional: true
@@ -4249,6 +4264,9 @@ packages:
   zod@3.25.76:
     resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
 snapshots:
 
   '@adobe/css-tools@4.5.0': {}
@@ -4374,19 +4392,16 @@ snapshots:
       - react
       - react-dom
 
-  '@clerk/mcp-tools@0.6.0(@clerk/nextjs@7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(express@5.2.1)(hono@4.12.18)(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(pg@8.20.0)(zod@3.25.76)':
+  '@clerk/mcp-tools@1.2.1(@clerk/nextjs@7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))(express@5.2.1)(hono@4.12.18)(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(pg@8.20.0)':
     dependencies:
-      '@modelcontextprotocol/sdk': 1.29.0(zod@3.25.76)
+      zod: 4.6.7
     optionalDependencies:
       '@clerk/nextjs': 7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@modelcontextprotocol/sdk': 1.29.0(zod@3.25.76)
       express: 5.2.1
       hono: 4.12.18
       next: 16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       pg: 8.20.0
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - supports-color
-      - zod
 
   '@clerk/nextjs@7.4.1(next@16.4.6(@babel/core@7.29.0)(@playwright/test@1.61.0)(@types/node@20.19.40)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
@@ -8411,3 +8426,5 @@ snapshots:
       zod: 3.25.76
 
   zod@3.25.76: {}
+
+  zod@4.6.7: {}

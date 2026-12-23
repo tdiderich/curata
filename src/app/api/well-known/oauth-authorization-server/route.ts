@@ -10,12 +10,12 @@ const AUTH_MODE = process.env.AUTH_MODE ?? "none";
 
 export async function GET() {
   if (AUTH_MODE !== "clerk") return new Response(null, { status: 404 });
-  const { authServerMetadataHandlerClerk } = await import("@clerk/mcp-tools/next");
-  return authServerMetadataHandlerClerk()();
+  const { authorizationServerMetadataHandler } = await import("@clerk/mcp-tools/next");
+  return authorizationServerMetadataHandler()();
 }
 
 export async function OPTIONS() {
   if (AUTH_MODE !== "clerk") return new Response(null, { status: 404 });
-  const { metadataCorsOptionsRequestHandler } = await import("@clerk/mcp-tools/next");
-  return metadataCorsOptionsRequestHandler()();
+  const { metadataCorsHandler } = await import("@clerk/mcp-tools/next");
+  return metadataCorsHandler()();
 }
